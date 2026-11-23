@@ -484,6 +484,25 @@ M->	Go to end of file
     :ensure nil
     :hook (after-init . global-so-long-mode))  
 
+;;
+ (defun my/move-frame-to-second-monitor ()
+  "将已全屏/最大化的当前窗口移动到第二块屏幕。"
+  (let ((monitors (display-monitor-attributes-list)))
+    (when (> (length monitors) 1)
+      (let* ((second-monitor (nth 1 monitors)) ; 如果移动到错误的屏幕，可改为 (nth 0 monitors)
+             (geometry (alist-get 'geometry second-monitor))
+             (x (nth 0 geometry))
+             (y (nth 1 geometry))
+             (current-fs (frame-parameter nil 'fullscreen)))
+        ;; 1. 暂时解除全屏/最大化，解除系统窗口管理器的位置锁定
+        (set-frame-parameter nil 'fullscreen nil)
+        ;; 2. 移动到副屏左上角
+        (set-frame-position (selected-frame) x y)
+        ;; 3. 恢复你原本设置的全屏/最大化状态
+        (when current-fs
+          (set-frame-parameter nil 'fullscreen current-fs))))))
+
+(add-hook 'window-setup-hook #'my/move-frame-to-second-monitor)
 
 
 
