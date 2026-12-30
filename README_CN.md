@@ -116,6 +116,10 @@ git clone https://github.com/zongwu233/emacs.d.v2.git ~/.emacs.d
 
 Windows 环境下推荐使用 [AutoHotKey V2](https://www.autohotkey.com/) 将 CapsLock 映射为 Ctrl，详见 [win-autohotkey-install.org](win-autohotkey-install.org)。
 
+## WSL / WSLg 用户
+
+WSLg 下 Emacs 使用 Linux 侧输入法（fcitx5）输入中文，Windows 输入法不会作用于 WSLg 窗口。完整排查与配置说明见 [wslg-chinese-input.org](wslg-chinese-input.org)。
+
 ## 自定义
 
 编辑 `init-v2.org` 文件后，在 Emacs 中执行 `org-babel-tangle`（`C-c C-v t`）重新生成 `.el` 文件，然后重启 Emacs 生效。
