@@ -93,6 +93,40 @@
   (with-eval-after-load 'lispm-session
     (add-hook 'lispm-session-mode-hook #'my/lispm-disable-visual-fill-column))
 
+  ;;; One-cell glyphs for the symbols LispM pads its boxes with
+  ;; LispM frames the welcome box and status lines with │ ─ ╭ ╮ and pads
+  ;; each row by `string-width', which counts symbols like ✻ as one
+  ;; column.  The default font here, Hack Nerd Font Mono, has no glyph
+  ;; for ✻ (nor for ✢ ✳ ✶ ✽ ✓ ✗), so Emacs falls back to Unifont,
+  ;; whose glyph is wider than one cell: the row overflows and the right
+  ;; border of the welcome box no longer lines up.  Give just those
+  ;; symbols a monospace font that draws them one cell wide.
+  (defcustom my/lispm-symbol-font "DejaVu Sans Mono"
+    "Monospace font used for LispM symbols the default font draws too wide.
+Only symbols that the default font cannot draw at one cell width are
+mapped to this font.  nil leaves the fontset alone."
+    :type '(choice (string :tag "Font family") (const :tag "Leave alone" nil))
+    :group 'lispm)
+
+  (defconst my/lispm-one-cell-symbols "✢✳✶✻✽✓✗✦"
+    "Symbols LispM uses in fixed-width fields but the default font lacks.")
+
+  (defun my/lispm--fix-symbol-widths (&rest _)
+    "Map LispM's box symbols to a one-cell font where the default font fails.
+Does nothing unless a graphical frame is up and `my/lispm-symbol-font'
+is installed.  Symbols the default font already draws one cell wide are
+left alone, and running this again is harmless."
+    (when (and my/lispm-symbol-font
+               (display-graphic-p)
+               (find-font (font-spec :family my/lispm-symbol-font)))
+      (let ((cell (frame-char-width)))
+        (dolist (ch (string-to-list my/lispm-one-cell-symbols))
+          (when (> (string-pixel-width (string ch)) cell)
+            (set-fontset-font t ch my/lispm-symbol-font))))))
+
+  (my/lispm--fix-symbol-widths)
+  (add-hook 'after-make-frame-functions #'my/lispm--fix-symbol-widths)
+
   ;;; Keep the conversation the main window when a stage pane opens.
   ;; LispM's own planner (`lispm-ui-stage-plan-initial-split', in
   ;; ~/.lispm/sys/lispm-ui/lispm-ui-stage.el) reserves at most 68 columns for
