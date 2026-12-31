@@ -48,6 +48,162 @@
   (when (fboundp 'lispm-mode-line-mode)
     (lispm-mode-line-mode 1))
 
+  ;;; Token use and context size in the mode line
+  ;; LispM puts only working agents in `global-mode-string' (λ[...]), which
+  ;; doom-modeline shows as its `misc-info' segment, so a session's token use
+  ;; and how full its context is were visible only through /cost, the
+  ;; dashboard and `lispm-inspect'.  Add a readout for LispM buffers.
+  ;;
+  ;; LispM's backends carry no context window: `lispm-backends' has
+  ;; :max-tokens, the output limit, only.  The window of a model is kept
+  ;; here, by name; a model not listed shows its window as ? and leaves
+  ;; `lispm-compact-threshold' alone.
+  (defcustom my/lispm-model-context-windows
+    '(("deepseek-v4.1-flash-1214" . 1000000)
+      ("deepseek-v4.1-flash" . 1000000)
+      ("deepseek-v4-flash-0731" . 1000000)
+      ("deepseek-v4-pro" . 1000000))
+    "Alist of (MODEL . TOKENS): context window of models LispM knows not of.
+Used by `my/lispm--mode-line-tokens' to show how full the context is."
+    :type '(alist :key-type string :value-type integer)
+    :group 'lispm)
+
+  (defcustom my/lispm-mode-line-tokens t
+    "Non-nil shows a LispM buffer's token use and context size in the mode line."
+    :type 'boolean
+    :group 'lispm)
+
+  (defun my/lispm--short-tokens (n)
+    "Format token count N compactly: 950, 19k, 1.0M."
+    (cond ((null n) "?")
+          ((>= n 1000000) (format "%.1fM" (/ n 1000000.0)))
+          ((>= n 10000) (format "%.0fk" (/ n 1000.0)))
+          ((>= n 1000) (format "%.1fk" (/ n 1000.0)))
+          (t (number-to-string n))))
+
+  (defun my/lispm--mode-line-agent ()
+    "The LispM agent of the current buffer, or nil."
+    (when (or (derived-mode-p 'lispm-chat-mode)
+              (bound-and-true-p lispm-session-mode))
+      (let ((agent (or (bound-and-true-p lispm-chat-agent)
+                       (bound-and-true-p lispm-session-agent))))
+        (and (fboundp 'lispm-agent-p) (lispm-agent-p agent) agent))))
+
+  (defun my/lispm--mode-line-tokens ()
+    "Mode line segment: tokens used and context size of the LispM agent.
+Shows the session's input and output tokens so far, and the size of its
+context against the model's context window; the window is shown as ? when
+`my/lispm-model-context-windows' does not know the model.  Turns red once
+the context passes `lispm-compact-threshold'."
+    (when my/lispm-mode-line-tokens
+      (when-let* ((agent (my/lispm--mode-line-agent)))
+        (let* ((usage (lispm-agent-usage agent))
+               (in (nth 0 usage))
+               (out (nth 1 usage))
+               (cached (nth 2 usage))
+               (context (max 0 (lispm--estimated-tokens agent)))
+               (reported (lispm-agent-context agent))
+               (model (ignore-errors (lispm-agent-model* agent)))
+               (window (cdr (assoc model my/lispm-model-context-windows)))
+               (threshold (bound-and-true-p lispm-compact-threshold))
+               (idle (bound-and-true-p lispm-compact-idle))
+               (full (and window (> window 0) (/ (* 100.0 context) window)))
+               (face (if (and threshold
+                              (> context (* (if (numberp idle) idle 1.0)
+                                            threshold)))
+                         'error
+                       'shadow))
+               (text (concat (format "%s↑ %s↓" (my/lispm--short-tokens in)
+                                     (my/lispm--short-tokens out))
+                             " · "
+                             (format "ctx %s/%s" (my/lispm--short-tokens context)
+                                     (if window (my/lispm--short-tokens window) "?")))))
+          (propertize (concat " " text)
+                      'face face
+                      'help-echo (concat
+                                  (format "LispM %s (%s)\n" (lispm-agent-name agent) (or model "?"))
+                                  (format "tokens: %d in, %d out, %d from cache\n" in out cached)
+                                  (if reported
+                                      (format "last reported context: %d tokens\n" (car reported))
+                                    "context not reported by a response yet\n")
+                                  (format "context now: ~%d tokens (estimate)\n" context)
+                                  (if window
+                                      (format "model window: %d tokens, %.0f%% used\n" window (or full 0))
+                                    (format "model window: unknown (add it to `my/lispm-model-context-windows')\n"))
+                                  (when threshold
+                                    (format "compaction threshold: %d tokens%s\n"
+                                            threshold
+                                            (if window
+                                                (format " (%.0f%% of window)"
+                                                        (* 100.0 (/ threshold (float window))))
+                                              "")))))))))
+
+  (defconst my/lispm--mode-line-tokens-entry
+    '(:eval (my/lispm--mode-line-tokens))
+    "Entry of `global-mode-string' showing LispM token use.")
+
+  (unless (member my/lispm--mode-line-tokens-entry global-mode-string)
+    (setq global-mode-string
+          (append (ensure-list global-mode-string)
+                  (list my/lispm--mode-line-tokens-entry))))
+
+  ;;; Sum a session up at a share of its model's context window
+  ;; LispM's own default, 120,000 tokens (`lispm-session-default-compact-threshold'),
+  ;; suits a model whose window is a few hundred thousand; on one with a
+  ;; million it hands the session over while most of the window is still
+  ;; free.  Keep `lispm-compact-threshold' at this share of the window of
+  ;; the model agents use, as far as `my/lispm-model-context-windows' knows
+  ;; it; a model whose window is unknown leaves the threshold as it is.
+  (defcustom my/lispm-compact-window-ratio 0.6
+    "Share of a model's context window past which a session is summed up.
+When the window of the model is known (see `my/lispm-model-context-windows'),
+`lispm-compact-threshold' is kept at this fraction of it: 0.6 of a million
+tokens comes to 600,000.  nil leaves `lispm-compact-threshold' alone."
+    :type '(choice (number :tag "Share of the context window")
+                   (const :tag "Leave the threshold alone" nil))
+    :group 'lispm)
+
+  (defun my/lispm--compact-threshold-for (model)
+    "Threshold for MODEL at `my/lispm-compact-window-ratio' of its window, or nil.
+nil when the ratio is off or `my/lispm-model-context-windows' does not
+know MODEL."
+    (when (numberp my/lispm-compact-window-ratio)
+      (let ((window (cdr (assoc model my/lispm-model-context-windows))))
+        (and (integerp window) (> window 0)
+             (round (* window my/lispm-compact-window-ratio))))))
+
+  (defun my/lispm--apply-compact-threshold (&optional agent)
+    "Set `lispm-compact-threshold' to a share of its model's context window.
+With AGENT, an agent whose model changed, use its model; otherwise the
+model agents use by default.  A model whose window is unknown leaves the
+threshold as it was."
+    (when-let* ((model (if (and agent (fboundp 'lispm-agent-p) (lispm-agent-p agent))
+                           (ignore-errors (lispm-agent-model* agent))
+                         (ignore-errors
+                           (or lispm-model
+                               (plist-get (alist-get (lispm-backend-name) lispm-backends)
+                                          :model))))))
+      (when-let* ((threshold (my/lispm--compact-threshold-for model)))
+        (unless (equal threshold lispm-compact-threshold)
+          (setq lispm-compact-threshold threshold)
+          (force-mode-line-update t)))))
+
+  (defun my/lispm--watch-model (&rest _)
+    "Recompute `lispm-compact-threshold' when the model or backends changed."
+    (condition-case nil
+        (my/lispm--apply-compact-threshold)
+      (error nil)))
+
+  (dolist (variable '(lispm-model lispm-backends
+                      my/lispm-model-context-windows my/lispm-compact-window-ratio))
+    (when (boundp variable)
+      (add-variable-watcher variable #'my/lispm--watch-model)))
+
+  (when (boundp 'lispm-model-change-functions)
+    (add-hook 'lispm-model-change-functions #'my/lispm--apply-compact-threshold))
+
+  (my/lispm--apply-compact-threshold)
+
   ;;; LispM Browser (standalone; does not need LispM Desktop)
   ;; Requires an Emacs built with xwidgets on a graphical display (WebKitGTK
   ;; here).  Under WSLg there is no GPU compositing; without these variables
@@ -244,6 +400,181 @@ the conversation can spare), and the conversation keeps the rest."
                         '(popper-display-control-p (my/lispm-popper-display-popup))
                       entry))
                   display-buffer-alist))))
+
+  ;;; Trusted working directories outside an agent's root
+  ;; LispM asks for approval on every write outside an agent's root directory
+  ;; (`lispm-tools--in-root-p'), whatever the permission preset.  When the
+  ;; user works on a project whose directory lies outside the root, the
+  ;; approval prompt for the first outside write offers, as an extra answer,
+  ;; to trust that whole directory from now on.  The answer is saved in
+  ;; `custom-file' (`my/lispm-trusted-directories') and survives restarts, so
+  ;; a new project asks once, never again.  Only the write / target check is
+  ;; widened: `always-ask' tools and denied classes still ask or refuse.
+  (defcustom my/lispm-trusted-directories nil
+    "Directories agents may write to without approval, beyond their roots.
+Each entry is an absolute directory name (with a trailing slash).  A file
+inside one of them is treated as lying inside the agent's root by
+`lispm-tools--in-root-p', so write tools run without asking.  The chat
+approval prompt offers to add a directory here the first time an agent
+writes outside its root."
+    :type '(repeat directory)
+    :group 'lispm)
+
+  (defun my/lispm--broad-directory-p (dir)
+    "Non-nil if DIR is too broad to trust as a whole (home, /, system dirs)."
+    (let ((d (file-name-as-directory (file-truename (expand-file-name dir)))))
+      (and (or (member d (list (file-name-as-directory (file-truename (expand-file-name "~/")))
+                               "/" "/usr/" "/etc/" "/var/" "/opt/" "/bin/" "/sbin/"
+                               "/lib/" "/lib64/" "/boot/" "/dev/" "/proc/" "/sys/"
+                               "/home/" "/root/" "/mnt/" "/media/"))
+               (string-prefix-p "/usr/" d)
+               (string-prefix-p "/etc/" d))
+           t)))
+
+  (defun my/lispm--trusted-dir-p (file)
+    "Non-nil when FILE (a truename) lies under one of `my/lispm-trusted-directories'."
+    (seq-some (lambda (dir)
+                (and (stringp dir)
+                     (file-name-absolute-p dir)
+                     (file-in-directory-p file dir)))
+              my/lispm-trusted-directories))
+
+  (defun my/lispm--in-root-or-trusted-p (orig agent file)
+    "ORIG `lispm-tools--in-root-p' result, or non-nil when FILE is in a trusted directory."
+    (or (funcall orig agent file)
+        (let ((full (file-truename (expand-file-name file (lispm-principal-root agent)))))
+          (my/lispm--trusted-dir-p full))))
+
+  (defun my/lispm-trust-directory (dir)
+    "Trust DIR and everything under it for writes without approval, for good.
+Saves the answer in `custom-file'.  Returns the directory, or nil when DIR
+is too broad to trust (see `my/lispm--broad-directory-p')."
+    (let ((d (file-name-as-directory (file-truename (expand-file-name dir)))))
+      (unless (my/lispm--broad-directory-p d)
+        (unless (member d my/lispm-trusted-directories)
+          (customize-save-variable 'my/lispm-trusted-directories
+                                   (cons d my/lispm-trusted-directories)))
+        d)))
+
+  ;; --- The chat approval prompt offers trusting a new directory -------------
+
+  (defcustom my/lispm-project-roots
+    (list (expand-file-name "~/project/") (expand-file-name "~/projects/")
+          (expand-file-name "~/src/") (expand-file-name "~/work/")
+          (expand-file-name "~/code/") (expand-file-name "~/dev/"))
+    "Directories holding one subdirectory per project.
+For a file below one of them, the directory to offer trusting is that
+project's own top-level subdirectory (e.g. ~/project/foo/), whatever
+marker files happen to live higher up."
+    :type '(repeat directory)
+    :group 'lispm)
+
+  (defun my/lispm--offer-directory-for (file)
+    "Directory to offer trusting for FILE, as an absolute name with a trailing slash.
+The top-level project directory below one of `my/lispm-project-roots'
+when FILE is there; else the nearest ancestor of FILE holding a project
+marker (`.git', `package.json', ...) that is not too broad to trust;
+else the directory holding FILE."
+    (let* ((dir (file-name-as-directory (file-truename (file-name-directory file))))
+           (root (seq-find (lambda (r)
+                             (file-in-directory-p dir (expand-file-name r)))
+                           my/lispm-project-roots)))
+      (if root
+          ;; first path component below the project root, e.g. ~/project/foo/
+          (let* ((base (file-name-as-directory (file-truename (expand-file-name root))))
+                 (rel (file-relative-name dir base))
+                 (top (car (split-string rel "/" t))))
+            (if (and top (not (member top '("." ".."))))
+                (expand-file-name (concat top "/") base)
+              dir))
+        (let ((marked nil)
+              (d dir))
+          ;; walk up, nearest marker wins
+          (while (and (not marked)
+                      (not (my/lispm--broad-directory-p d)))
+            (when (seq-some (lambda (m) (file-exists-p (expand-file-name m d)))
+                            '(".git" "package.json" "pyproject.toml" "Cargo.toml"
+                              "go.mod" "CMakeLists.txt" "pom.xml" "build.gradle"))
+              (setq marked d))
+            (let ((parent (file-name-parent-directory d)))
+              (if (or (null parent) (equal parent d)) (setq d nil) (setq d parent))))
+          (or marked dir)))))
+
+  (defun my/lispm--chat-trust-offer (&optional agent)
+    "Directory AGENT's pending approval could be trusted whole, or nil.
+Non-nil when the call awaits approval only because it writes files outside
+AGENT's root, all targets lie in one trustable directory not yet trusted."
+    (when-let* ((agent (or agent (bound-and-true-p lispm-chat-agent)))
+                ((not (lispm-asked-condition agent)))
+                (id (car (lispm-waiting-calls agent)))
+                (call (gethash id (lispm-agent-pending agent)))
+                (asked (lispm-asked call))
+                (tool (plist-get asked :tool))
+                (input (plist-get asked :input))
+                ((consp input))
+                ((eq (lispm-tool-call-permission tool input) 'write))
+                (targets (lispm-tools--targets agent tool input))
+                ((consp targets))
+                (dirs (delete-dups
+                       (mapcar (lambda (f)
+                                 (my/lispm--offer-directory-for
+                                  (expand-file-name f (lispm-principal-root agent))))
+                               targets)))
+                ((= (length dirs) 1))
+                (dir (car dirs))
+                ((not (my/lispm--broad-directory-p dir)))
+                ((not (file-in-directory-p dir (lispm-principal-root agent))))
+                ((not (my/lispm--trusted-dir-p dir)))
+                ((lispm-tool-outside-write-p agent tool input)))
+      dir))
+
+  (defun my/lispm--chat-trust-label (dir)
+    "The approval option offering to trust DIR for good."
+    (format (lispm-tr "Yes, and always allow writes under %s (remembered)")
+            (abbreviate-file-name dir)))
+
+  (defun my/lispm--chat-options-around (orig options)
+    "ORIG `lispm-chat--options', adding the trust option to a write approval prompt."
+    (if (and (= (length options) 3)
+             (equal (nth 0 options) (lispm-tr "Yes")))
+        (if-let* ((dir (my/lispm--chat-trust-offer)))
+            (funcall orig (append (seq-take options 2)
+                                  (list (my/lispm--chat-trust-label dir))
+                                  (last options)))
+          (funcall orig options))
+      (funcall orig options)))
+
+  (defun my/lispm--chat-answers-around (orig)
+    "ORIG `lispm-chat--answers', counting the trust option when offered."
+    (let ((n (funcall orig)))
+      (if (and (= n 3) (my/lispm--chat-trust-offer)) 4 n)))
+
+  (defun my/lispm--chat-answer-around (orig n)
+    "ORIG `lispm-chat-answer' for N, handling the trust option when offered.
+Answer 3 trusts the directory and then answers \"Yes\"; the plain \"No\"
+moves to answer 4."
+    (if-let* (((not (lispm-chat-condition)))
+              (dir (my/lispm--chat-trust-offer))
+              ((memq n '(3 4))))
+        (if (= n 3)
+            (progn (my/lispm-trust-directory dir)
+                   (funcall orig 1))
+          (funcall orig 3))
+      (funcall orig n)))
+
+  (with-eval-after-load 'lispm-tool-permissions
+    (unless (advice-member-p #'my/lispm--in-root-or-trusted-p
+                             'lispm-tools--in-root-p)
+      (advice-add 'lispm-tools--in-root-p :around
+                  #'my/lispm--in-root-or-trusted-p)))
+
+  (with-eval-after-load 'lispm-chat-view
+    (unless (advice-member-p #'my/lispm--chat-options-around 'lispm-chat--options)
+      (advice-add 'lispm-chat--options :around #'my/lispm--chat-options-around))
+    (unless (advice-member-p #'my/lispm--chat-answers-around 'lispm-chat--answers)
+      (advice-add 'lispm-chat--answers :around #'my/lispm--chat-answers-around))
+    (unless (advice-member-p #'my/lispm--chat-answer-around 'lispm-chat-answer)
+      (advice-add 'lispm-chat-answer :around #'my/lispm--chat-answer-around)))
 
 (provide 'init-lispm)
 ;;; init-lispm.el ends here
