@@ -9,6 +9,12 @@
 
 (let ((dir (locate-user-emacs-file "lisp")))
   (add-to-list 'load-path (file-name-as-directory dir)))  
+;; site-lisp/ 下的每个子目录都是独立小仓库（例如 init-lispm），自动加入 load-path
+(let ((site-lisp (locate-user-emacs-file "site-lisp")))
+  (when (file-directory-p site-lisp)
+    (dolist (dir (directory-files site-lisp t "\\`[^.]"))
+      (when (file-directory-p dir)
+        (add-to-list 'load-path dir)))))
 
 (setq custom-file (locate-user-emacs-file "custom.el"))
 (load custom-file 'no-error 'no-message)  

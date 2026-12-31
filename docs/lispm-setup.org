@@ -17,11 +17,11 @@
 
 * 配置结构
 
-- =init.el= 只增加一行 =(require 'init-lispm)=。
-- =init-v2.org= 的 =*** init-lispm.el= 是唯一维护源，tangle 生成
-  =lisp/init-lispm.el=；修改配置后应同步 tangle，不要只改生成的
-  =.el= 文件。
-- =lisp/init-lispm.el= 在启动时检查是否存在：
+- =init.el= 把 =site-lisp/= 下每个子目录加入 =load-path=，然后 =(require 'init-lispm)=。
+- =init-lispm= 是 =~/.emacs.d/site-lisp/init-lispm/= 下的独立 git 仓库，
+  代码在其中的 =init-lispm.el=；修改、提交都在该仓库里做。
+  =init-v2.org= 里只保留一段对它的引用说明，不再内嵌代码。
+- =init-lispm.el= 在启动时检查是否存在：
 
 #+begin_example
 ~/.lispm/sys/lispm-agent/lisp/lispm-agent.el
@@ -30,13 +30,13 @@
 不存在时直接跳过，因此没有安装 LispM 的 Windows 原生 Emacs 不受影响。
 存在时加入以下组件目录到 =load-path=：
 
-| 目录 | 用途 |
-|------+------|
-| =~/.lispm/sys/lispm-ui= | UI |
-| =~/.lispm/sys/lispm-kernel/lisp= | Kernel |
-| =~/.lispm/sys/lispm-agent/lisp= | Agent |
-| =~/.lispm/sys/lispm-browser/lisp= | Browser（有 xwidgets 时） |
-| =~/.lispm/sys/lispm-auth= 或 =~/.lispm/user/lispm-desktop-components/lispm-auth-*= | Auth；两种布局都支持 |
+| 目录                                                                               | 用途                      |
+|------------------------------------------------------------------------------------+---------------------------|
+| =~/.lispm/sys/lispm-ui=                                                            | UI                        |
+| =~/.lispm/sys/lispm-kernel/lisp=                                                   | Kernel                    |
+| =~/.lispm/sys/lispm-agent/lisp=                                                    | Agent                     |
+| =~/.lispm/sys/lispm-browser/lisp=                                                  | Browser（有 xwidgets 时） |
+| =~/.lispm/sys/lispm-auth= 或 =~/.lispm/user/lispm-desktop-components/lispm-auth-*= | Auth；两种布局都支持       |
 
 * 依赖
 
@@ -174,8 +174,8 @@ M-x lispm
 M-x org-babel-tangle
 #+end_example
 
-仓库同时跟踪 =init-v2.org= 和生成的 =lisp/init-lispm.el=；两者内容必须
-保持一致。
+=init-lispm.el= 不再由 =init-v2.org= tangle 生成：它住在独立仓库
+=site-lisp/init-lispm/= 里，直接编辑那里即可。
 
 * WSL / Windows 注意事项
 
