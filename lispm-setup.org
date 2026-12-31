@@ -1,0 +1,202 @@
+#+title: 在现有 Emacs 配置中使用 LispM 组件
+#+filetags: :lispm:emacs:
+#+date: 2026-12-31
+
+* 适用范围
+
+本仓库只集成 LispM 的独立组件，不安装 LispM Desktop：
+
+- =lispm-agent=：Emacs 内的 agent、角色、skills、session
+- =lispm-ui=：LispM 界面
+- =lispm-kernel=：LispM 的 Lisp kernel 及会话/执行模式
+- =lispm-browser=：基于 Emacs xwidgets 的浏览器（可选）
+- =lispm-auth=：本地加密密钥存储
+
+公共配置只包含集成代码，不包含任何模型、provider、API key 或机器路径。
+这些内容放在仓库外的 =~/.config/emacs/lispm-local.el=。
+
+* 配置结构
+
+- =init.el= 只增加一行 =(require 'init-lispm)=。
+- =init-v2.org= 的 =*** init-lispm.el= 是唯一维护源，tangle 生成
+  =lisp/init-lispm.el=；修改配置后应同步 tangle，不要只改生成的
+  =.el= 文件。
+- =lisp/init-lispm.el= 在启动时检查是否存在：
+
+#+begin_example
+~/.lispm/sys/lispm-agent/lisp/lispm-agent.el
+#+end_example
+
+不存在时直接跳过，因此没有安装 LispM 的 Windows 原生 Emacs 不受影响。
+存在时加入以下组件目录到 =load-path=：
+
+| 目录 | 用途 |
+|------+------|
+| =~/.lispm/sys/lispm-ui= | UI |
+| =~/.lispm/sys/lispm-kernel/lisp= | Kernel |
+| =~/.lispm/sys/lispm-agent/lisp= | Agent |
+| =~/.lispm/sys/lispm-browser/lisp= | Browser（有 xwidgets 时） |
+| =~/.lispm/sys/lispm-auth= 或 =~/.lispm/user/lispm-desktop-components/lispm-auth-*= | Auth；两种布局都支持 |
+
+* 依赖
+
+- GNU Emacs 30.1+；推荐 31.1。
+- 浏览器功能需要 Emacs 编译时带 xwidgets，并且运行在图形界面下。
+  没有 xwidgets 时，配置会自动跳过 browser 初始化。
+- Emacs 包依赖：
+
+#+begin_example
+mcp
+eat
+#+end_example
+
+=jsonrpc=、=compat= 会由包管理器自动作为依赖安装。
+
+在 Emacs 中执行：
+
+#+begin_example
+M-x package-install RET mcp RET
+M-x package-install RET eat RET
+#+end_example
+
+* 安装组件
+
+** WSL / Linux
+
+#+begin_example
+mkdir -p ~/.lispm/sys
+for repo in lispm-ui lispm-kernel lispm-auth lispm-agent lispm-browser; do
+  git clone --depth 1 "https://github.com/LispMachineLab/$repo.git" \
+    "$HOME/.lispm/sys/$repo"
+done
+#+end_example
+
+如果使用 LispM Desktop 旧布局，=lispm-auth= 也可能位于
+=~/.lispm/user/lispm-desktop-components/lispm-auth-<version>/=；配置会自动
+选择版本号最大的目录。
+
+** Windows 原生 Emacs（可选）
+
+默认不需要安装；未安装时 =init-lispm.el= 自动跳过。需要启用时，在
+Windows 用户目录建立相同的目录结构：
+
+#+begin_example
+%USERPROFILE%\.lispm\sys\lispm-ui
+%USERPROFILE%\.lispm\sys\lispm-kernel
+%USERPROFILE%\.lispm\sys\lispm-auth
+%USERPROFILE%\.lispm\sys\lispm-agent
+%USERPROFILE%\.lispm\sys\lispm-browser
+#+end_example
+
+Windows 官方 Emacs 可能没有 xwidgets；此时 browser 自动跳过，其余组件
+仍按 LispM 自身要求使用。Windows 下模型/路径配置应放在：
+
+#+begin_example
+%USERPROFILE%\.config\emacs\lispm-local.el
+#+end_example
+
+* 私有配置 ~/.config/emacs/lispm-local.el
+
+该文件不随仓库提交，由 =lisp/init-lispm.el= 在加载 =lispm-agent= 之前
+读取。至少需要按自己的机器选择：
+
+- =lispm-directory=：LispM 会话、memory、roles 的归档目录；建议放在
+  仓库外，例如 =~/org-files/lispm/=。
+- =lispm-auth-directory=：默认由公共配置设为
+  =~/.config/emacs/lispm-auth/=，不要放回仓库。
+- 模型 backend：按 LispM 的 backend 格式配置，只放在这个文件里。
+  使用 provider 的 endpoint/model 和 key 来源即可，不要提交 key。
+- 可选：共享 omp 的 skills：
+
+#+begin_src emacs-lisp
+;; 私有文件中的示例片段
+(setq lispm-directory (expand-file-name "~/org-files/lispm/"))
+
+(with-eval-after-load 'lispm-skills-core
+  (add-to-list 'lispm-skill-directories
+               (expand-file-name "~/.omp/agent/skills/") t))
+
+;; backend 示例（占位，按实际环境填写；不要提交此文件）
+(defun my/lispm-backend ()
+  '(my-backend
+    :api openai
+    :url "https://example.invalid/v1"
+    :model "my-model"
+    :key-env "MY_LISPM_API_KEY"))
+
+(with-eval-after-load 'lispm-agent
+  (add-to-list 'lispm-backends (my/lispm-backend))
+  (setq lispm-backend 'my-backend))
+
+(provide 'lispm-local)
+#+end_src
+
+密钥可以继续来自环境变量，也可以存入 LispM Auth 的加密 store：
+
+- store 路径：=~/.config/emacs/lispm-auth/=
+- 解锁后按 =lispm-auth= 提供的命令写入/读取 secret
+- 不要在 =init-v2.org=、=lisp/init-lispm.el= 或任何已跟踪文件中写入
+  API key
+- 首次解锁时不要忘记保存/备份加密 store；密码丢失无法恢复
+
+* 使用
+
+重启 Emacs 后，若 LispM 组件存在，会自动：
+
+- 加载 =lispm-agent=、=lispm-kernel-desktop=、=lispm-kernel-exec=；
+- 开启 =lispm-kernel-sessions-mode= 和 =lispm-kernel-exec-mode=；
+- 有 xwidgets 时初始化 =lispm-browser=；
+- 在 LispM chat/session buffer 中禁用 =visual-fill-column-mode=，
+  避免通用视觉折行配置影响 LispM 布局；
+- 为 Conversation / Transcript / Office 增加切换键：
+  - =C-c C-t=：切到 transcript
+  - =C-c C-o=：切到 office 或 conversation
+  - =C-c O=：切到 office
+
+启动入口：
+
+#+begin_example
+M-x lispm
+#+end_example
+
+验证加载状态：
+
+#+begin_src emacs-lisp
+(list (featurep 'lispm-agent)
+      my/lispm-root-directory
+      lispm-directory
+      lispm-backend)
+#+end_src
+
+修改 =init-v2.org= 后，重新生成：
+
+#+begin_example
+M-x org-babel-tangle
+#+end_example
+
+仓库同时跟踪 =init-v2.org= 和生成的 =lisp/init-lispm.el=；两者内容必须
+保持一致。
+
+* WSL / Windows 注意事项
+
+- WSLg 的 200% 主屏可以正常工作；150% 副屏的 Xwayland 没有
+  fractional scaling，WSL Emacs 在该副屏全屏会按 2560x1440 处理并溢出。
+  这是 WSLg 的限制，不要通过修改字体配置或写入 fractional
+  =.wslgconfig= 来规避。
+- 在 Windows 150% 副屏上需要原生显示时，推荐使用 Windows 原生 Emacs
+  作为 GUI，WSL 作为 omp/开发环境；仓库配置在 Windows 没有
+  =~/.lispm\sys/lispm-agent/lisp/lispm-agent.el= 时会自动跳过 LispM。
+- =.gitignore= 已忽略 =/lispm-auth/=、=/lispm-auth-service/= 以及
+  =agent-sessions.eld=、=lispm-browser-history.eld=、=places.eld=、
+  =recentf.eld= 等运行时状态，避免加密 store 或本机状态进入远程仓库。
+
+* 更新组件
+
+#+begin_example
+for repo in lispm-ui lispm-kernel lispm-auth lispm-agent lispm-browser; do
+  git -C "$HOME/.lispm/sys/$repo" pull --ff-only
+done
+#+end_example
+
+更新后重启 Emacs。升级前建议备份 =~/.config/emacs/lispm-auth/= 和
+=~/.config/emacs/lispm-local.el=。

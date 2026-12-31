@@ -40,6 +40,8 @@
   "Advice around `use-package-ensure-elpa'.
 NAME 未装且本会话尚未刷新过 archive → 先刷新一次再交给 ORIG-FN。"
   (unless (or (package-installed-p name)
+              (package-built-in-p name)
+              (null (plist-get args :ensure))
               my/package-refreshed-this-session)
     (setq my/package-refreshed-this-session t)
     (package-refresh-contents))

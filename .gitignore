@@ -85,3 +85,9 @@ server/
 /rime/*.userdb/
 /rime/installation.yaml
 /rime/user.yaml
+/lispm-auth/
+/lispm-auth-service/
+agent-sessions.eld
+lispm-browser-history.eld
+places.eld
+recentf.eld
