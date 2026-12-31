@@ -79,7 +79,10 @@ Emacs will automatically download and install all packages on first launch. Rest
 │   └── init-md.el           # Markdown config
 ├── snippets/                # Custom yasnippet snippets
 ├── site-lisp/               # Local third-party packages
-└── win-autohotkey-install.org  # Windows AutoHotKey remap guide
+└── docs/                    # Additional setup and troubleshooting guides
+    ├── lispm-setup.org           # LispM component setup and usage
+    ├── win-autohotkey-install.org  # Windows AutoHotKey remap guide
+    └── wslg-chinese-input.org    # WSLg Chinese input troubleshooting
 ```
 
 ## Keybindings
@@ -114,7 +117,7 @@ Emacs will automatically download and install all packages on first launch. Rest
 
 ## Windows Users
 
-On Windows, [AutoHotKey V2](https://www.autohotkey.com/) is recommended to remap CapsLock to Ctrl. See [win-autohotkey-install.org](win-autohotkey-install.org) for setup instructions.
+On Windows, [AutoHotKey V2](https://www.autohotkey.com/) is recommended to remap CapsLock to Ctrl. See [win-autohotkey-install.org](docs/win-autohotkey-install.org) for setup instructions.
 
 ## Customization
 

@@ -79,7 +79,10 @@ git clone https://github.com/zongwu233/emacs.d.v2.git ~/.emacs.d
 │   └── init-md.el           # Markdown 配置
 ├── snippets/                # 自定义 yasnippet 代码片段
 ├── site-lisp/               # 本地第三方包
-└── win-autohotkey-install.org  # Windows AutoHotKey 改键指南
+└── docs/                    # 额外安装与排查指南
+    ├── lispm-setup.org           # LispM 组件安装与使用
+    ├── win-autohotkey-install.org  # Windows AutoHotKey 改键指南
+    └── wslg-chinese-input.org    # WSLg 中文输入法排查记录
 ```
 
 ## 快捷键速查
@@ -114,11 +117,11 @@ git clone https://github.com/zongwu233/emacs.d.v2.git ~/.emacs.d
 
 ## Windows 用户
 
-Windows 环境下推荐使用 [AutoHotKey V2](https://www.autohotkey.com/) 将 CapsLock 映射为 Ctrl，详见 [win-autohotkey-install.org](win-autohotkey-install.org)。
+Windows 环境下推荐使用 [AutoHotKey V2](https://www.autohotkey.com/) 将 CapsLock 映射为 Ctrl，详见 [win-autohotkey-install.org](docs/win-autohotkey-install.org)。
 
 ## WSL / WSLg 用户
 
-WSLg 下 Emacs 使用 Linux 侧输入法（fcitx5）输入中文，Windows 输入法不会作用于 WSLg 窗口。完整排查与配置说明见 [wslg-chinese-input.org](wslg-chinese-input.org)。
+WSLg 下 Emacs 使用 Linux 侧输入法（fcitx5）输入中文，Windows 输入法不会作用于 WSLg 窗口。完整排查与配置说明见 [wslg-chinese-input.org](docs/wslg-chinese-input.org)。
 
 ## 自定义
 
