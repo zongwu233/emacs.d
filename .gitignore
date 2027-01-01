@@ -91,3 +91,6 @@ agent-sessions.eld
 lispm-browser-history.eld
 places.eld
 recentf.eld
+*.eld
+**/**.eld
+
