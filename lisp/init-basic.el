@@ -56,7 +56,7 @@
   ;; http://stackoverflow.com/questions/294664/how-to-set-the-font-size-in-emacs
   (set-face-attribute 'default nil
                       :family "Hack Nerd Font Mono"
-                      :height 170)
+                      :height 140)
   ;;根据系统选择合适字体
   (defvar my-cjk-font
     (cond
