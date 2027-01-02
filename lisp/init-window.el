@@ -71,7 +71,6 @@
       '("\\*Messages\\*"
 	"Output\\*$" "\\*Pp Eval Output\\*$"
 	"\\*Compile-Log\\*"
-	"\\*Completions\\*"
 	"\\*Warnings\\*"
 	"\\*Flymake diagnostics.*\\*"
 	"\\*Async Shell Command\\*"

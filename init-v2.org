@@ -1598,7 +1598,6 @@ Emacs 有很多插件用来管理窗口
 	'("\\*Messages\\*"
 	  "Output\\*$" "\\*Pp Eval Output\\*$"
 	  "\\*Compile-Log\\*"
-	  "\\*Completions\\*"
 	  "\\*Warnings\\*"
 	  "\\*Flymake diagnostics.*\\*"
 	  "\\*Async Shell Command\\*"
