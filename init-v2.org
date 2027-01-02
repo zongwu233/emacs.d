@@ -408,8 +408,9 @@ M->	Go to end of file
 
   ;; Sane defaults
   (setq use-short-answers t)
-  ;; Inhibit switching out from `y-or-n-p' and `read-char-choice'
-  (setq y-or-n-p-use-read-key t
+  ;; Keep `y-or-n-p' on the minibuffer so prompts are not hidden in the echo area
+  ;; (and do not override local maps); `read-char-choice' stays single-key.
+  (setq y-or-n-p-use-read-key nil
         read-char-choice-use-read-key t)
 
   ;; Enable the disabled dired commands
@@ -1788,7 +1789,7 @@ More informative indexing for imenu.
       :ensure t
       :init (setq treesit-font-lock-level 4)
       :config
-      (setq treesit-auto-install 'prompt)
+      (setq treesit-auto-install nil)
       (global-treesit-auto-mode))
 
     ;;查找定义和引用

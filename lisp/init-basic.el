@@ -125,8 +125,9 @@
 
   ;; Sane defaults
   (setq use-short-answers t)
-  ;; Inhibit switching out from `y-or-n-p' and `read-char-choice'
-  (setq y-or-n-p-use-read-key t
+  ;; Keep `y-or-n-p' on the minibuffer so prompts are not hidden in the echo area
+  ;; (and do not override local maps); `read-char-choice' stays single-key.
+  (setq y-or-n-p-use-read-key nil
         read-char-choice-use-read-key t)
 
   ;; Enable the disabled dired commands

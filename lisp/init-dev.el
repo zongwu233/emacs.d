@@ -29,7 +29,7 @@
     :ensure t
     :init (setq treesit-font-lock-level 4)
     :config
-    (setq treesit-auto-install 'prompt)
+    (setq treesit-auto-install nil)
     (global-treesit-auto-mode))
 
   ;;查找定义和引用
